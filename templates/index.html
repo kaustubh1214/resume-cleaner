@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Resume Cleaner</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Segoe UI", system-ui, sans-serif;
+    background: #0f172a; color: #e2e8f0;
+    min-height: 100vh; display: flex; justify-content: center;
+    padding: 40px 16px;
+  }
+  .card {
+    width: 100%; max-width: 760px; background: #1e293b;
+    border: 1px solid #334155; border-radius: 14px; padding: 28px; height: fit-content;
+  }
+  h1 { font-size: 22px; margin-bottom: 4px; }
+  h1 span { color: #34d399; }
+  .sub { color: #94a3b8; font-size: 13px; margin-bottom: 22px; }
+  .drop {
+    border: 2px dashed #334155; border-radius: 12px; padding: 34px 20px;
+    text-align: center; cursor: pointer; transition: .15s; background: #0b1120;
+  }
+  .drop.hover { border-color: #34d399; background: #0d1a17; }
+  .drop b { color: #34d399; }
+  .drop small { display:block; color:#64748b; margin-top:6px; }
+  #picked { margin-top: 12px; font-size: 13px; color: #cbd5e1; text-align:left; }
+  #picked div { padding: 2px 0; }
+  button {
+    margin-top: 18px; width: 100%; border: none; border-radius: 8px;
+    padding: 12px; font-size: 15px; font-weight: 600; cursor: pointer;
+    background: #10b981; color: #04120c;
+  }
+  button:disabled { background: #334155; color: #64748b; cursor: not-allowed; }
+  .summary-bar {
+    display:none; margin-top:20px; padding:12px 14px; border-radius:8px;
+    background:#052e26; border:1px solid #065f46; color:#a7f3d0; font-size:14px;
+    align-items:center; justify-content:space-between; gap:12px;
+  }
+  .zipbtn {
+    text-decoration:none; background:#14532d; color:#bbf7d0; border-radius:7px;
+    padding:8px 14px; font-weight:600; font-size:13px; white-space:nowrap;
+  }
+  .item {
+    margin-top:12px; background:#0b1120; border:1px solid #1e293b;
+    border-radius:10px; padding:14px;
+  }
+  .item.fail { border-color:#7f1d1d; }
+  .item h3 { font-size:14px; color:#f1f5f9; display:flex; align-items:center; gap:8px; }
+  .badge { font-size:11px; padding:2px 8px; border-radius:10px; }
+  .badge.ok { background:#052e26; color:#6ee7b7; border:1px solid #065f46; }
+  .badge.bad { background:#3b0d0d; color:#fca5a5; border:1px solid #7f1d1d; }
+  .kv { font-size:13px; margin:7px 0; color:#cbd5e1; }
+  .kv b { color:#f1f5f9; }
+  .pill {
+    display:inline-block; background:#052e26; color:#6ee7b7; border:1px solid #065f46;
+    border-radius:20px; padding:3px 10px; font-size:11px; margin:2px 4px 2px 0;
+  }
+  .dl { text-decoration:none; color:#7dd3fc; font-size:13px; font-weight:600; }
+  .err { color:#fca5a5; font-size:13px; }
+  .hint { font-size:12px; color:#64748b; margin-top:18px; line-height:1.5; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Resume <span>Cleaner</span></h1>
+  <div class="sub">Upload one or many resume PDFs - each one gets its middle name &amp; surname hidden, and email, phone, LinkedIn / GitHub and every other contact detail removed.</div>
+
+  <div class="drop" id="drop" onclick="document.getElementById('file').click()">
+    <b>Click to choose</b> or drop resume PDFs here
+    <small>Select multiple files - PDF only</small>
+    <div id="picked"></div>
+  </div>
+  <input type="file" id="file" accept="application/pdf" hidden multiple onchange="onPick()">
+
+  <button id="go" onclick="upload()" disabled>Clean Resumes</button>
+
+  <div class="summary-bar" id="summaryBar">
+    <span id="summaryText"></span>
+    <a class="zipbtn" id="zipBtn" href="#">&#11015; Download all (ZIP)</a>
+  </div>
+
+  <div id="results"></div>
+
+  <div class="hint">
+    Hidden text is physically deleted from each PDF (real redaction), so it can't be
+    copied or extracted back out. Skill mentions like "GitHub Actions" are kept on purpose -
+    only real profile links are removed.
+  </div>
+</div>
+
+<script>
+const drop = document.getElementById('drop');
+const fileInput = document.getElementById('file');
+let chosen = [];
+
+['dragover','dragenter'].forEach(e => drop.addEventListener(e, ev => {
+  ev.preventDefault(); drop.classList.add('hover');
+}));
+['dragleave','drop'].forEach(e => drop.addEventListener(e, ev => {
+  ev.preventDefault(); drop.classList.remove('hover');
+}));
+drop.addEventListener('drop', ev => {
+  ev.preventDefault();
+  fileInput.files = ev.dataTransfer.files;
+  onPick();
+});
+
+function onPick() {
+  chosen = Array.from(fileInput.files).filter(f => f.name.toLowerCase().endsWith('.pdf'));
+  const box = document.getElementById('picked');
+  box.innerHTML = chosen.map(f => '&#128196; ' + f.name).map(x => '<div>' + x + '</div>').join('');
+  document.getElementById('go').disabled = chosen.length === 0;
+  document.getElementById('go').textContent =
+    chosen.length > 1 ? ('Clean ' + chosen.length + ' Resumes') : 'Clean Resume';
+}
+
+function esc(s){ return (s||'').replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+
+async function upload() {
+  if (!chosen.length) return;
+  const go = document.getElementById('go');
+  go.disabled = true; go.textContent = 'Cleaning ' + chosen.length + ' file(s)...';
+  document.getElementById('results').innerHTML = '';
+  document.getElementById('summaryBar').style.display = 'none';
+
+  const fd = new FormData();
+  chosen.forEach(f => fd.append('resumes', f));
+
+  let data;
+  try {
+    const res = await fetch('/clean', { method: 'POST', body: fd });
+    data = await res.json();
+  } catch (e) {
+    data = { ok: false, error: 'Request failed: ' + e };
+  }
+
+  go.disabled = false;
+  go.textContent = chosen.length > 1 ? ('Clean ' + chosen.length + ' Resumes') : 'Clean Resume';
+
+  if (!data.ok) {
+    document.getElementById('results').innerHTML =
+      '<div class="item fail"><span class="err">' + esc(data.error) + '</span></div>';
+    return;
+  }
+
+  // summary bar with ZIP
+  const bar = document.getElementById('summaryBar');
+  document.getElementById('summaryText').textContent =
+    'Cleaned ' + data.cleaned + ' of ' + data.total + ' resume(s).';
+  if (data.zip) {
+    document.getElementById('zipBtn').href = data.zip;
+    document.getElementById('zipBtn').style.display = 'inline-block';
+  } else {
+    document.getElementById('zipBtn').style.display = 'none';
+  }
+  bar.style.display = 'flex';
+
+  // per-file cards
+  const html = data.results.map(r => {
+    if (!r.ok) {
+      return '<div class="item fail"><h3>' + esc(r.file) +
+        ' <span class="badge bad">failed</span></h3>' +
+        '<div class="err">' + esc(r.error) + '</div></div>';
+    }
+    const s = r.summary;
+    const removed = s.contacts_removed.length
+      ? s.contacts_removed.map(c => '<span class="pill">' + esc(c) + '</span>').join('')
+      : '<span style="color:#64748b">nothing found</span>';
+    const verify = s.leaks.length
+      ? '<span class="err">Check: possible leftover ' + esc(s.leaks.join(', ')) + '</span>'
+      : '<span style="color:#6ee7b7">Verified clean</span>';
+    return '<div class="item"><h3>' + esc(r.file) +
+      ' <span class="badge ok">cleaned</span></h3>' +
+      '<div class="kv">Name: <b>' + esc(s.name) + '</b> &rarr; shows as <b>' + esc(s.shown_as) + '</b></div>' +
+      '<div class="kv">Removed: ' + removed + '</div>' +
+      '<div class="kv">' + verify + '</div>' +
+      '<a class="dl" href="' + r.download + '">&#11015; Download this file</a></div>';
+  }).join('');
+  document.getElementById('results').innerHTML = html;
+}
+</script>
+</body>
+</html>

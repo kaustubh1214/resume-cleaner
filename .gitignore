@@ -1,0 +1,11 @@
+# Secrets - never commit the real API key
+.env
+
+# Local runtime / generated data
+uploads/
+cleaned/
+.deps_installed
+
+# Python
+__pycache__/
+*.pyc
